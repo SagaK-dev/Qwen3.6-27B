@@ -47,6 +47,16 @@ def main() -> None:
     asset_dir = Path(args.asset_dir)
     output_path = inside(Path(args.output_dir), entry["path"])
     sources = [(inside(asset_dir, part["name"]), part.get("size")) for part in entry["parts"]]
+    # The destination must not replace the manifest or any release asset.
+    # Check the entire manifest so restoring one entry cannot destroy another.
+    destination = output_path.resolve()
+    manifest_inputs = [Path(args.manifest).resolve()]
+    manifest_inputs.extend(
+        inside(asset_dir, part["name"]).resolve()
+        for item in manifest["files"] for part in item["parts"]
+    )
+    if output_path.is_symlink() or destination in manifest_inputs:
+        raise SystemExit(f"Output aliases an input or symbolic link: {output_path}")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     digest = hashlib.sha256()
@@ -54,7 +64,7 @@ def main() -> None:
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
-            dir=output_path.parent, prefix=f".{output_path.name}.restore-", delete=False
+            dir=output_path.parent, prefix=".restore-", delete=False
         ) as out:
             temporary = Path(out.name)
             for source, expected_part_size in sources:
