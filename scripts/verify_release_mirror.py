@@ -15,7 +15,10 @@ def parse_assets(path: Path) -> dict[str, int]:
         for row in reader:
             if len(row) < 2:
                 continue
-            assets[row[0]] = int(row[1])
+            name, size = row[0], int(row[1])
+            if not name or size < 0 or name in assets:
+                raise SystemExit(f"Invalid or duplicate release asset: {name!r}")
+            assets[name] = size
     return assets
 
 
@@ -38,6 +41,8 @@ def main() -> None:
     revision = metadata["revision"]
     expected_files = metadata["files"]
     expected = {item["path"]: item for item in expected_files}
+    if len(expected) != len(expected_files):
+        raise SystemExit("Duplicate upstream paths")
 
     assets = parse_assets(Path(args.assets_tsv))
     manifests_dir = Path(args.manifests_dir)
@@ -97,6 +102,9 @@ def main() -> None:
     verified_files = 1
     verified_parts = 0
     sha256_checked_files = 0
+    used_parts: set[str] = set()
+    reserved = {"LICENSE", "UPSTREAM_LICENSE_NOTICE.txt", "upstream-metadata.json"}
+    reserved.update(path.name for path in manifests)
 
     for path, expected_info in expected.items():
         if path == "LICENSE":
@@ -123,6 +131,9 @@ def main() -> None:
         for part in entry["parts"]:
             name = part["name"]
             size = int(part["size"])
+            if size < 0 or name in reserved or name in used_parts:
+                raise SystemExit(f"Invalid or reused release part {name!r} for {path}")
+            used_parts.add(name)
             if name not in assets:
                 raise SystemExit(f"Missing release asset {name} for {path}")
             if assets[name] != size:
@@ -143,6 +154,7 @@ def main() -> None:
 
     result = {
         "status": "complete",
+        "verification_scope": "METADATA_ONLY",
         "model_id": model_id,
         "revision": revision,
         "upstream_file_count": len(expected),
@@ -157,6 +169,7 @@ def main() -> None:
             "all_upstream_paths_present": True,
             "release_part_sizes_match": True,
             "upstream_sha256_checked_where_available": True,
+            "release_asset_content_sha256_recomputed": False,
         },
     }
 
