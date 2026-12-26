@@ -1,0 +1,30 @@
+name: Synthetic mirror validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/restore_release_file.py'
+      - 'scripts/verify_release_mirror.py'
+      - 'tests/test_restore_release_file.py'
+      - 'tests/test_verify_release_mirror.py'
+      - '.github/workflows/synthetic-mirror-validation.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: false
+          submodules: false
+          sparse-checkout: |
+            scripts
+            tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_restore_release_file.py -v
+      - run: python -m unittest discover -s tests -p test_verify_release_mirror.py -v
